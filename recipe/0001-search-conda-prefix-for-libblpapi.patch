@@ -1,0 +1,32 @@
+Search the conda environment for the Bloomberg runtime.
+
+xbbg 1.9.0 no longer links libblpapi: it opens it at run time from a fixed search
+order that does not include the environment prefix. On macOS that leaves the
+libblpapi run dependency ($PREFIX/lib) unfindable.
+
+diff --git a/py-xbbg/src/xbbg/_sdk.py b/py-xbbg/src/xbbg/_sdk.py
+--- a/py-xbbg/src/xbbg/_sdk.py
++++ b/py-xbbg/src/xbbg/_sdk.py
+@@ -18,6 +18,7 @@ import json
+ import logging
+ import os
+ from pathlib import Path
++import sys
+ import threading
+ from typing import TYPE_CHECKING, Any, TypeVar
+ 
+@@ -109,9 +110,13 @@ def _locate_request(explicit: Path | None = None) -> dict[str, Any]:
+     request: dict[str, Any] = {}
+     if explicit is not None:
+         request["explicit"] = str(explicit)
++    # conda: libblpapi puts the runtime in the environment prefix, which the native
++    # search does not look at (on macOS nothing else finds it there).
++    conda_lib = Path(sys.base_prefix, "Library", "bin") if os.name == "nt" else Path(sys.base_prefix, "lib")
++    request["hints"] = [{"label": "conda", "dir": str(conda_lib), "optional": True}]
+     blpapi_init = _blpapi_package_init()
+     if blpapi_init is not None:
+-        request["hints"] = [{"label": BLPAPI_PYTHON_HINT, "dir": str(blpapi_init.parent)}]
++        request["hints"].append({"label": BLPAPI_PYTHON_HINT, "dir": str(blpapi_init.parent)})
+     return request
+ 
+ 

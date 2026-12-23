@@ -1,5 +1,5 @@
 {% set name = "xbbg" %}
-{% set version = "1.8.1" %}
+{% set version = "1.9.0" %}
 
 package:
   name: {{ name|lower }}
@@ -7,18 +7,26 @@ package:
 
 source:
   url: https://github.com/underloam/xbbg/archive/refs/tags/v{{ version }}.tar.gz
-  sha256: 604ca5893fd55e31ef172a44d5fd76545cd5c5c9c50eaac33f271eee81fa58b5
+  sha256: 63d416c7bf8ceeb6a5f4a8514eff417be2a2945533481420b611456987783471
+  patches:
+    # xbbg >=1.9.0 opens libblpapi at run time and does not search the
+    # environment prefix. Drop once it does.
+    - 0001-search-conda-prefix-for-libblpapi.patch
 
 build:
   number: 0
   skip: true  # [py<311 or py>=316 or (osx and x86_64)]
+  # The extension embeds the RUSTFLAGS, which name $PREFIX, next to other Rust
+  # strings. conda's install-time prefix rewrite shifts them and breaks the
+  # module; RPATHs are already relative, so nothing in it needs rewriting.
+  detect_binary_files_with_prefix: false
+  entry_points:
+    - xbbg-sdk = xbbg.sdk:main
   script:
     - export BLPAPI_INCLUDE_DIR="${PREFIX}/include"  # [unix]
-    - export BLPAPI_LIB_DIR="${PREFIX}/lib"  # [unix]
     - export LIBCLANG_PATH="${BUILD_PREFIX}/lib"  # [unix]
     - export SETUPTOOLS_SCM_PRETEND_VERSION="{{ version }}"  # [unix]
     - set "BLPAPI_INCLUDE_DIR=%LIBRARY_INC%"  # [win]
-    - set "BLPAPI_LIB_DIR=%LIBRARY_LIB%"  # [win]
     - set "LIBCLANG_PATH=%BUILD_PREFIX%\Library\bin"  # [win]
     - set "SETUPTOOLS_SCM_PRETEND_VERSION={{ version }}"  # [win]
     - cargo-bundle-licenses --format yaml --output THIRDPARTY.yml
@@ -30,6 +38,8 @@ requirements:
     - {{ compiler('rust') }}
     - {{ stdlib('c') }}
     - cargo-bundle-licenses
+    - patch  # [unix]
+    - m2-patch  # [win]
     - clangdev  # [linux]
     # rust >=1.98 on macOS ships its own lib/libLLVM.dylib; clangdev's llvmdev
     # overwrites it with a symlink to LLVM 19 and rustc crashes at startup.
@@ -55,8 +65,13 @@ test:
   imports:
     - xbbg
     # `import xbbg` loads the Rust extension lazily, so import it directly. This
-    # fails if the binary cannot load or was built for a different xbbg version.
+    # fails if the binary cannot load, was built for a different xbbg version, or
+    # cannot find the libblpapi runtime.
     - xbbg._core
+  commands:
+    - xbbg-sdk --help
+    # Fails if the extension's strings were corrupted on install.
+    - python -c "from xbbg import BlpRequestError, BlpSessionError"
   requires:
     - python
 
