@@ -16,6 +16,10 @@ source:
 build:
   number: 0
   skip: true  # [py<311 or py>=316 or (osx and x86_64)]
+  # The extension embeds the RUSTFLAGS, which name $PREFIX, next to other Rust
+  # strings. conda's install-time prefix rewrite shifts them and breaks the
+  # module; RPATHs are already relative, so nothing in it needs rewriting.
+  detect_binary_files_with_prefix: false
   entry_points:
     - xbbg-sdk = xbbg.sdk:main
   script:
@@ -66,6 +70,8 @@ test:
     - xbbg._core
   commands:
     - xbbg-sdk --help
+    # Fails if the extension's strings were corrupted on install.
+    - python -c "from xbbg import BlpRequestError, BlpSessionError"
   requires:
     - python
 
