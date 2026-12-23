@@ -10,8 +10,12 @@ source:
   sha256: 604ca5893fd55e31ef172a44d5fd76545cd5c5c9c50eaac33f271eee81fa58b5
 
 build:
-  number: 0
+  number: 1
   skip: true  # [py<311 or py>=316 or (osx and x86_64)]
+  # The extension embeds the RUSTFLAGS, which name $PREFIX, next to other Rust
+  # strings. conda's install-time prefix rewrite shifts them and breaks the
+  # module (build 0); RPATHs are already relative, so nothing needs rewriting.
+  detect_binary_files_with_prefix: false
   script:
     - export BLPAPI_INCLUDE_DIR="${PREFIX}/include"  # [unix]
     - export BLPAPI_LIB_DIR="${PREFIX}/lib"  # [unix]
@@ -57,6 +61,9 @@ test:
     # `import xbbg` loads the Rust extension lazily, so import it directly. This
     # fails if the binary cannot load or was built for a different xbbg version.
     - xbbg._core
+  commands:
+    # Fails if the extension's strings were corrupted on install.
+    - python -c "from xbbg import BlpRequestError, BlpSessionError"
   requires:
     - python
 
